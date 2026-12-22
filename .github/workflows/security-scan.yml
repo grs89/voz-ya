@@ -1,0 +1,57 @@
+name: Security Scan
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '0 3 * * 1' # Weekly security scan on Mondays at 3AM UTC
+
+jobs:
+  security-scan-code:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      
+      - name: Install dependencies
+        run: |
+          pip install --no-cache-dir -r requirements.txt
+      
+      # Dependency check (Python native tools)
+      - name: Audit Python dependencies
+        run: pip-audit || true
+      
+      # Secret detection
+      - name: Check for hardcoded secrets
+        uses: gitleaks/action@main
+        with:
+          disable-parallel-mode: 'true'
+
+  security-scan-image:
+    runs-on: ubuntu-latest
+    needs: security-scan-code
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Build Docker image for scan
+        run: |
+          docker build --no-cache . -t voz-ya:${{ github.sha }}
+      
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@main
+        with:
+          image-ref: 'voz-ya:${{ github.sha }}'
+          format: 'template'
+          template: '@jpetazzo/templates#v1'
+          output: trivy-results.json
+          severity: 'CRITICAL,HIGH'

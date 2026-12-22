@@ -1,0 +1,42 @@
+name: Release
+
+on:
+  push:
+    tags: ['**']
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+      
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.ref }}
+          name: Release ${{ github.ref_name }}
+          body: |
+            # Release ${{ github.ref_name }} de voz-ya
+            
+            ## Cambios en esta versión
+            
+            ### Características nuevas
+            - Mejoras en procesamiento de audio
+            - Soporte para nuevos modelos de TTS
+            
+            ### Mejoras
+            - Optimizaciones de rendimiento
+            - Corrección de errores
+            
+            ---
+            
+            **Notas adicionales:**
+            - Revisar [CHANGELOG](CHANGELOG.md) si existe
+            - Ver documentación en README.md para instrucciones de uso
+            
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
