@@ -17,7 +17,7 @@ video{max-height:320px;background:#1d2a26;border-radius:6px}.tres{display:grid;g
 #espectro{display:block;width:100%;height:160px}#linea i{position:absolute;left:4px;font:11px/16px system-ui;color:#fff;text-shadow:0 0 3px #000;pointer-events:none}
 #banda{position:relative;height:22px;background:#e4e9e6}#banda span{position:absolute;top:0;bottom:0;overflow:hidden;font:bold 12px/22px system-ui;text-align:center;color:#000}
 #trozo,#aguja{position:absolute;top:0;bottom:0;pointer-events:none}#trozo{background:#fff3;border:solid #fff;border-width:0 2px;box-sizing:border-box}#aguja{width:2px;background:#ff5a4d}
-.sin-nombre{color:transparent}.sin-nombre::file-selector-button{color:#000}#quien{margin:.4rem 0}#quien span,#quien button{display:inline-block;margin:0 .5rem .4rem 0}#quien button{padding:.25rem .55rem;background:#fff;color:inherit;border:1px solid #9aa8a2}#quien button[aria-pressed=true]{border-color:#17594a;box-shadow:0 0 0 1px #17594a;font-weight:600}#quien u{display:inline-block;width:.8em;height:.8em;margin-right:.3em;border-radius:2px}
+.check{display:flex;gap:.5rem;align-items:center}.check input{width:auto}#versiones button{background:#fff;color:inherit;border:1px solid #9aa8a2}#versiones button[aria-pressed=true]{border-color:#17594a;box-shadow:0 0 0 1px #17594a;font-weight:600}#versiones[hidden]{display:none}.sin-nombre{color:transparent}.sin-nombre::file-selector-button{color:#000}#quien{margin:.4rem 0}#quien span,#quien button{display:inline-block;margin:0 .5rem .4rem 0}#quien button{padding:.25rem .55rem;background:#fff;color:inherit;border:1px solid #9aa8a2}#quien button[aria-pressed=true]{border-color:#17594a;box-shadow:0 0 0 1px #17594a;font-weight:600}#quien u{display:inline-block;width:.8em;height:.8em;margin-right:.3em;border-radius:2px}
 </style>
 <h1>Voces</h1>
 <p>Servidor: <strong id="con" role="status">conectando…</strong><br>
@@ -54,11 +54,13 @@ Modelo: <strong id="mod" role="status">consultando…</strong></p>
 <label>Voz<select name="voz_id" required></select></label>
 <button type="button" id="borrar" disabled>Borrar esta voz</button>
 <label>Texto<textarea name="texto" rows="4" maxlength="1000" required></textarea></label>
+<label class="check"><input type="checkbox" id="varias"><span>Generar 3 versiones para elegir (tarda el triple)</span></label>
 <button>Generar</button><progress max="100" aria-label="Generación del audio" hidden></progress><p role="status"></p>
 </form>
 </section>
 <section id="descarga"><h2>Escuchar y descargar</h2>
 <p id="vacio">Aquí aparecerá el audio cuando lo generes.</p>
+<div id="versiones" class="tres" role="group" aria-label="Versiones" hidden></div>
 <audio controls hidden></audio>
 <div id="bajadas" hidden><div class="fila"><a id="bajar">Descargar WAV</a><button type="button" id="mp3">Descargar MP3</button></div><progress max="100" aria-label="Conversión a MP3" hidden></progress><span role="status"></span></div>
 </section>
@@ -78,10 +80,30 @@ function enviar(f,espera,accion){f.onsubmit=async e=>{e.preventDefault();
     if(!r.ok){const d=(await r.json().catch(()=>({}))).detail;throw Error(typeof d==='string'?d:'Revisa los datos e intenta de nuevo');}
     p.textContent=await f.listo(r);
   }catch(x){p.textContent=x.message}finally{b.disabled=false;pintar(g)}}}
-gen.listo=async r=>{const a=document.querySelector('#descarga audio');URL.revokeObjectURL(a.src);a.src=URL.createObjectURL(await r.blob());a.hidden=false;
-  const d=document.querySelector('#bajar');d.href=a.src;d.download=`${gen.voz_id.selectedOptions[0].text}.wav`;bajadas.hidden=false;document.querySelector('#vacio').hidden=true;bajadas.querySelector('span').textContent='';a.scrollIntoView({block:'center'});return 'Listo. El audio está abajo'};
+const lista=document.querySelector('#versiones');
+let audios=[],cuenta='';
+function elegirVersion(i){
+  const a=document.querySelector('#descarga audio'),d=document.querySelector('#bajar');
+  a.src=d.href=audios[i].url;d.download=audios[i].nombre+'.wav';bajadas.querySelector('span').textContent='';
+  [...lista.children].forEach((b,j)=>b.setAttribute('aria-pressed',i===j));
+}
+async function generarTodas(f){
+  const body=JSON.stringify(Object.fromEntries(new FormData(f))),n=f.varias.checked?3:1,voz=f.voz_id.selectedOptions[0]?.text;let r;
+  for(let i=0;i<n;i++){
+    cuenta=n>1?`Versión ${i+1} de ${n}. `:'';
+    r=await fetch('/audios',{method:'POST',headers:{'Content-Type':'application/json'},body});if(!r.ok)return r;
+    const url=URL.createObjectURL(await r.blob());
+    if(!i){audios.forEach(x=>URL.revokeObjectURL(x.url));audios=[];lista.replaceChildren();lista.hidden=n<2}
+    audios.push({url,nombre:voz+(n>1?` ${i+1}`:'')});
+    const b=document.createElement('button');b.type='button';b.textContent=`Versión ${i+1}`;b.setAttribute('aria-pressed','false');
+    b.onclick=()=>{elegirVersion(i);document.querySelector('#descarga audio').play().catch(()=>{})};lista.append(b);
+    if(!i){elegirVersion(0);const a=document.querySelector('#descarga audio');a.hidden=bajadas.hidden=false;document.querySelector('#vacio').hidden=true;a.scrollIntoView({block:'center'})}
+  }
+  return r;
+}
+gen.listo=async()=>audios.length>1?'Listo. Escucha las versiones abajo y descarga la que prefieras':'Listo. El audio está abajo';
 nueva.listo=async()=>{nueva.reset();mostrar();await cargar();return 'Voz guardada'};
-enviar(gen,'Generando…',f=>fetch('/audios',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(f)))}));
+enviar(gen,'Generando…',generarTodas);
 enviar(nueva,'Guardando…',f=>fetch('/voces',{method:'POST',body:new FormData(f)}));
 document.querySelector('#mp3').onclick=async e=>{
   const b=e.target,w=document.querySelector('#bajar'),m=bajadas.querySelector('span'),nombre=w.download.replace(/wav$/,'mp3');
@@ -259,7 +281,7 @@ const genBarra=gen.querySelector(':scope>progress');
 function avanzar(h){
   if(!genBarra.hidden){
     const n=h?.modelo==='generando'?h.progreso:null;pintar(genBarra,n);
-    gen.querySelector('p').textContent=n===null?(h?.modelo==='cargando'?'Cargando el modelo…':'Generando…'):`Generando: ${n} % aprox.`;
+    gen.querySelector('p').textContent=cuenta+(n===null?(h?.modelo==='cargando'?'Cargando el modelo…':'Generando…'):`Generando: ${n} % aprox.`);
   }
   avance.hidden=h?.modelo!=='cargando';if(avance.hidden)return;
   const n=h.progreso;pintar(barra,n);

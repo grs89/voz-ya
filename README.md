@@ -265,6 +265,8 @@ Variables de entorno, todas opcionales:
 
 - **Notas de voz de WhatsApp:** guarda el audio en el equipo (`.opus`, `.ogg` o `.m4a`) y elígelo en la página.
   Mandarte un audio no autoriza a clonar la voz: pide permiso a quien habla.
+- **La voz suena poco natural:** guarda la voz con un fragmento de 10 a 15 segundos en que se hable con naturalidad, usa frases cortas
+  con puntuación y marca «Generar 3 versiones»: cada una sale con otra entonación.
 - **El audio sale raro o con ruido al final:** la transcripción debe coincidir palabra por palabra con el fragmento.
   Whisper la escribe solo, pero puede fallar con nombres propios, música o ruido: léela mientras escuchas.
 - **YouTube deja de funcionar:** actualiza `yt-dlp` y reinicia el servicio. En Docker, ejecuta `docker compose build --no-cache` y arráncalo de nuevo.
