@@ -17,7 +17,11 @@ video{max-height:320px;background:#1d2a26;border-radius:6px}.tres{display:grid;g
 #espectro{display:block;width:100%;height:160px}#linea i{position:absolute;left:4px;font:11px/16px system-ui;color:#fff;text-shadow:0 0 3px #000;pointer-events:none}
 #banda{position:relative;height:22px;background:#e4e9e6}#banda span{position:absolute;top:0;bottom:0;overflow:hidden;font:bold 12px/22px system-ui;text-align:center;color:#000}
 #trozo,#aguja{position:absolute;top:0;bottom:0;pointer-events:none}#trozo{background:#fff3;border:solid #fff;border-width:0 2px;box-sizing:border-box}#aguja{width:2px;background:#ff5a4d}
-.check{display:flex;gap:.5rem;align-items:center}.check input{width:auto}#versiones button{background:#fff;color:inherit;border:1px solid #9aa8a2}#versiones button[aria-pressed=true]{border-color:#17594a;box-shadow:0 0 0 1px #17594a;font-weight:600}#versiones[hidden]{display:none}.sin-nombre{color:transparent}.sin-nombre::file-selector-button{color:#000}#quien{margin:.4rem 0}#quien span,#quien button{display:inline-block;margin:0 .5rem .4rem 0}#quien button{padding:.25rem .55rem;background:#fff;color:inherit;border:1px solid #9aa8a2}#quien button[aria-pressed=true]{border-color:#17594a;box-shadow:0 0 0 1px #17594a;font-weight:600}#quien u{display:inline-block;width:.8em;height:.8em;margin-right:.3em;border-radius:2px}
+.check{display:flex;gap:.5rem;align-items:center}.check input{width:auto}#versiones button{background:#fff;color:inherit;border:1px solid #9aa8a2}#versiones button[aria-pressed=true]{border-color:#17594a;box-shadow:0 0 0 1px #17594a;font-weight:600}#versiones[hidden]{display:none}.sin-nombre{color:transparent}.sin-nombre::file-selector-button{color:#000}#quien,#frags{margin:.4rem 0}#quien span,#quien button,#frags button{display:inline-block;margin:0 .5rem .4rem 0}#quien button,#frags button{padding:.25rem .55rem;background:#fff;color:inherit;border:1px solid #9aa8a2}#quien button[aria-pressed=true],#frags button[aria-pressed=true]{border-color:#17594a;box-shadow:0 0 0 1px #17594a;font-weight:600}#quien u{display:inline-block;width:.8em;height:.8em;margin-right:.3em;border-radius:2px}
+#banda span.otra{opacity:.2}#lupa{position:relative;height:84px;margin:.4rem 0;border-radius:6px;overflow:hidden;background:#0d1b2a;cursor:pointer;touch-action:pan-y;user-select:none;-webkit-user-select:none}#lupa[hidden]{display:none}
+#lupa canvas{display:block;width:100%;height:100%}#lupa i{position:absolute;bottom:0;font:11px/16px system-ui;color:#fff;text-shadow:0 0 3px #000;pointer-events:none}#lupa>b{position:absolute;top:0;bottom:0}
+#tramo span{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}#tramo{background:#fff3;cursor:grab;text-align:center;font:bold 12px/20px system-ui;color:#fff;text-shadow:0 0 3px #000}#aguja2{width:2px;background:#ff5a4d;pointer-events:none}
+#tramo u{position:absolute;top:0;bottom:0;width:20px;cursor:ew-resize}#tramo u::after{content:'';position:absolute;top:0;bottom:0;left:8px;width:4px;background:#fff}#desde{left:-10px}#hasta{right:-10px}
 </style>
 <h1>Voces</h1>
 <p>Servidor: <strong id="con" role="status">conectando…</strong><br>
@@ -36,7 +40,9 @@ Modelo: <strong id="mod" role="status">consultando…</strong></p>
 <div id="linea" hidden><canvas id="espectro" width="1000" height="160" role="img" aria-label="Espectro de frecuencias del audio, de 0 a 8 kHz"></canvas>
 <i style="top:0">8 kHz</i><i style="top:72px">2 kHz</i><i style="top:142px">0</i>
 <div id="banda"></div><b id="trozo"></b><b id="aguja"></b></div>
-<progress max="100" aria-label="Análisis de voces" hidden></progress><p id="quien" role="status"></p>
+<div id="lupa" hidden><canvas width="1000" height="84" role="img" aria-label="Vista ampliada del audio alrededor del fragmento"></canvas><i style="left:4px"></i><i style="right:4px"></i>
+<b id="tramo"><span></span><u id="desde"></u><u id="hasta"></u></b><b id="aguja2"></b></div>
+<progress max="100" aria-label="Análisis de voces" hidden></progress><p id="quien" role="status"></p><div id="frags" role="group" aria-label="Fragmentos de la voz elegida"></div>
 <div class="tres"><button type="button" id="ini">Empieza aquí</button><button type="button" id="fin">Termina aquí</button>
 <button type="button" id="oir">Escuchar fragmento</button></div><span role="status"></span></div>
 <div class="fila"><label>Empieza en (segundos)<input type="number" name="inicio" value="0" min="0" step="0.1"></label>
@@ -149,13 +155,58 @@ const vigente=a=>nueva.archivo.files[0]===a;
 function marcar(){
   const d=med.duration;if(!(d>0))return;
   trozo.style.left=nueva.inicio.value/d*100+'%';trozo.style.width=Math.min(nueva.duracion.value,d-nueva.inicio.value)/d*100+'%';
-  aguja.style.left=med.currentTime/d*100+'%';
+  aguja.style.left=med.currentTime/d*100+'%';ampliar(d);
 }
+// vista ampliada: hasta 60 s alrededor del fragmento, que se arrastra o se estira por los bordes
+const lupa=document.querySelector('#lupa'),tramo=document.querySelector('#tramo'),aguja2=document.querySelector('#aguja2');
+let picos=null,vista=-1,arrastre=null;
+function ampliar(d){
+  if(!picos)return;
+  const V=Math.min(60,d),i=+nueva.inicio.value,n=Math.min(nueva.duracion.value,d-i);
+  if(!arrastre&&(vista<0||i<vista||i+n>vista+V)){
+    vista=Math.max(0,Math.min(d-V,i+n/2-V/2));
+    const l=lupa.querySelector('canvas'),W=l.width,H=l.height,g=l.getContext('2d'),[x,y]=lupa.querySelectorAll('i');
+    g.clearRect(0,0,W,H);g.fillStyle='#56b478';
+    for(let c=0;c<W;c++){let m=0;for(let k=Math.floor((vista+c/W*V)*100);k<=(vista+(c+1)/W*V)*100;k++)m=Math.max(m,picos[k]||0);const h=Math.max(1,m*(H-8));g.fillRect(c,(H-h)/2,1,h)}
+    x.textContent=reloj2(vista);y.textContent=reloj2(vista+V);
+  }
+  tramo.style.left=(i-vista)/V*100+'%';tramo.style.width=n/V*100+'%';tramo.firstChild.textContent=n.toFixed(1)+' s';
+  aguja2.style.left=(med.currentTime-vista)/V*100+'%';
+}
+function fijar(i,n){
+  const d=med.duration;i=Math.round(Math.max(0,Math.min(d-3,i))*10)/10;
+  nueva.inicio.value=i.toFixed(1);nueva.duracion.value=(Math.floor(Math.max(3,Math.min(30,d-i,n))*10+1e-6)/10).toFixed(1);marcar();
+}
+// mueve el fragmento sin acortarlo, aunque t esté cerca del final
+function llevar(t){const n=+nueva.duracion.value;fijar(Math.min(t,med.duration-n),n)}
+// el fragmento se cambió a mano: ya no es ninguno de los sugeridos
+function movido(){
+  for(const b of document.querySelectorAll('#frags button'))b.setAttribute('aria-pressed','false');
+  med.currentTime=+nueva.inicio.value;aviso.textContent=`Fragmento de ${nueva.duracion.value} s desde ${reloj2(+nueva.inicio.value)}`;transcribir();
+}
+const segundo=e=>{const r=lupa.getBoundingClientRect();return vista+(e.clientX-r.left)/r.width*Math.min(60,med.duration)};
+lupa.onpointerdown=e=>{
+  if(e.button||!(med.duration>=3))return;
+  med.pause();lupa.setPointerCapture(e.pointerId);const t=segundo(e),antes=nueva.inicio.value+'/'+nueva.duracion.value;
+  arrastre={que:e.target.id,t,antes};if(!tramo.contains(e.target))llevar(t);
+  arrastre.i=+nueva.inicio.value;arrastre.n=+nueva.duracion.value;
+};
+lupa.onpointermove=e=>{
+  if(!arrastre)return;
+  const {que,t,i,n}=arrastre,x=segundo(e)-t;
+  if(que==='desde'){const a=Math.max(0,i+n-30,Math.min(i+n-3,i+x));fijar(a,i+n-a+.05)}
+  else if(que==='hasta')fijar(i,n+x);
+  else llevar(i+x);
+};
+lupa.onpointerup=lupa.onpointercancel=()=>{
+  if(!arrastre)return;
+  const {antes}=arrastre;arrastre=null;marcar();if(antes!==nueva.inicio.value+'/'+nueva.duracion.value)movido();
+};
 const trozo=document.querySelector('#trozo'),aguja=document.querySelector('#aguja');
 for(const e of ['timeupdate','seeking','loadedmetadata'])med.addEventListener(e,marcar);
 nueva.inicio.addEventListener('input',marcar);nueva.duracion.addEventListener('input',marcar);
 med.addEventListener('loadedmetadata',()=>med.classList.toggle('solo',!med.videoWidth));
-linea.onclick=e=>{const r=linea.getBoundingClientRect();if(med.duration>0)med.currentTime=(e.clientX-r.left)/r.width*med.duration};
+linea.onclick=e=>{const r=linea.getBoundingClientRect();if(med.duration>=3){med.pause();llevar((e.clientX-r.left)/r.width*med.duration);movido()}};
 // magnitudes de una ventana de 512 muestras (FFT radix-2)
 function fft(x,o){
   const N=512,re=new Float32Array(N),im=new Float32Array(N);
@@ -186,19 +237,36 @@ async function dibujar(a){
   const P=[[13,27,42],[23,89,74],[86,180,120],[250,240,140]];
   db.forEach((v,i)=>{const t=Math.max(0,Math.min(.999,(v-max+70)/70))*3,k=Math.floor(t);
     for(let j=0;j<3;j++)img.data[i*4+j]=P[k][j]+(P[k+1][j]-P[k][j])*(t-k);img.data[i*4+3]=255});
-  g.putImageData(img,0,0);linea.hidden=false;marcar();
+  g.putImageData(img,0,0);
+  // un pico cada 10 ms: basta para ver las pausas sin conservar el audio entero
+  const q=new Float32Array(Math.ceil(x.length/160));let tope=1e-6;
+  for(let i=0;i<x.length;i++){const v=Math.abs(x[i]),k=i/160|0;if(v>q[k])q[k]=v;if(v>tope)tope=v}
+  picos=q.map(v=>v/tope);vista=-1;linea.hidden=lupa.hidden=false;marcar();
 }
-// marca el tramo más largo de esa voz; al pulsar otra vez, el siguiente
+const LARGO=3.2;
+// Voz 1 es quien más habla; las que nunca llegan a LARGO segundos seguidos no sirven para clonar y quedan como 0
+function ordenar(tramos){
+  const suma={},sirve=new Set();
+  for(const t of tramos){suma[t.voz]=(suma[t.voz]||0)+t.fin-t.inicio;if(t.voz&&t.fin-t.inicio>=LARGO)sirve.add(t.voz)}
+  const orden=[...sirve].sort((a,b)=>suma[b]-suma[a]);
+  return {voces:orden.map((v,i)=>({voz:i+1,suma:suma[v]})),breves:Object.keys(suma).filter(v=>v!=='0'&&!sirve.has(+v)).length,
+    tramos:tramos.map(t=>({...t,voz:orden.indexOf(t.voz)+1}))};
+}
+const frags=document.querySelector('#frags');
+// muestra los fragmentos más largos de esa voz y marca el primero
 function elegirVoz(v,tramos,boton){
-  const suyos=tramos.filter(t=>t.voz===v&&t.fin-t.inicio>=3.2).sort((a,b)=>(b.fin-b.inicio)-(a.fin-a.inicio));let n=0;
-  return()=>{
-    if(!suyos.length){aviso.textContent=`La voz ${v} no habla 3 segundos seguidos: elige otra o marca el fragmento a mano.`;return}
-    const t=suyos[n++%suyos.length],i=Math.ceil(t.inicio*10)/10;
-    nueva.inicio.value=i.toFixed(1);nueva.duracion.value=Math.min(15,Math.floor((t.fin-i)*10)/10).toFixed(1);marcar();
-    for(const b of quien.querySelectorAll('button'))b.setAttribute('aria-pressed',b===boton);
-    aviso.textContent=`Voz ${v}: ${nueva.duracion.value} s desde ${reloj2(i)}${suyos.length>1?` (fragmento ${(n-1)%suyos.length+1} de ${suyos.length}; pulsa otra vez para el siguiente)`:''}. Comprueba que solo se oiga a esa persona.`;
-    document.querySelector('#oir').click();transcribir();
-  };
+  for(const b of quien.querySelectorAll('button'))b.setAttribute('aria-pressed',b===boton);
+  [...banda.children].forEach((e,i)=>e.classList.toggle('otra',tramos[i].voz!==v));
+  const suyos=tramos.filter(t=>t.voz===v&&t.fin-t.inicio>=LARGO).sort((a,b)=>(b.fin-b.inicio)-(a.fin-a.inicio)).slice(0,6);
+  frags.replaceChildren(...suyos.map(t=>{
+    const b=document.createElement('button'),i=Math.ceil(t.inicio*10)/10,n=Math.min(15,t.fin-i);
+    b.type='button';b.textContent=`▶ ${reloj2(i)} · ${Math.round(n)} s`;
+    b.onclick=()=>{
+      fijar(i,n);for(const o of frags.children)o.setAttribute('aria-pressed',o===b);
+      aviso.textContent=`Voz ${v}: ${nueva.duracion.value} s desde ${reloj2(i)}. Comprueba que solo se oiga a esa persona; si no, arrastra el recuadro o sus bordes.`;
+      document.querySelector('#oir').click();transcribir();
+    };return b}));
+  frags.firstChild.click();
 }
 const texto=nueva.ref_text,txtmsg=document.querySelector('#txtmsg'),AYUDA=txtmsg.textContent;
 let pedido=null,automatico='';
@@ -217,6 +285,8 @@ async function transcribir(){
     txtmsg.textContent=n==null?'Escuchando y escribiendo…':`Descargando Whisper (solo la primera vez): ${n} %`;
   },700);
   try{
+    // espera por si sigue ajustando el fragmento
+    await new Promise(f=>setTimeout(f,400));if(pedido!==yo)return;
     const fd=new FormData();fd.set('archivo',a);fd.set('inicio',nueva.inicio.value);fd.set('duracion',nueva.duracion.value);
     const r=await fetch('/transcribir',{method:'POST',body:fd,signal:yo.signal});if(!r.ok)throw 0;
     const d=await r.json();if(pedido!==yo)return;
@@ -234,22 +304,23 @@ async function analizar(a){
     if(!vigente(a))return;if(!r.ok)throw 0;
     const d=await r.json();if(!vigente(a))return;
     if(!(med.duration>0))await new Promise(f=>med.addEventListener('loadedmetadata',f,{once:true}));
-    const T=med.duration,suma={};
-    banda.replaceChildren(...d.tramos.map(t=>{const e=document.createElement('span');suma[t.voz]=(suma[t.voz]||0)+t.fin-t.inicio;
+    const T=med.duration,{voces,breves,tramos}=ordenar(d.tramos);frags.replaceChildren();
+    banda.replaceChildren(...tramos.map(t=>{const e=document.createElement('span');
       e.style.cssText=`left:${t.inicio/T*100}%;width:${(t.fin-t.inicio)/T*100}%;background:${color(t.voz)}`;
       e.title=`${t.voz?'Voz '+t.voz:'Habla'}: ${reloj2(t.inicio)} a ${reloj2(t.fin)}`;if(t.voz&&(t.fin-t.inicio)/T>.03)e.textContent=t.voz;return e}));
     faltanVoces=!d.distingue&&d.tramos.length>0;
-    quien.replaceChildren(...Object.entries(suma).filter(([v])=>v!=='0'||!d.distingue).map(([v,s])=>{const e=document.createElement(v==='0'?'span':'button'),u=document.createElement('u');
-      if(v!=='0'){e.type='button';e.title='Marcar y escuchar un fragmento de esta voz';e.setAttribute('aria-pressed','false');e.onclick=elegirVoz(+v,d.tramos,e)}
-      u.style.background=color(+v);e.append(u,`${v==='0'?'Habla':'Voz '+v}: ${reloj2(s)}`);return e}));
-    quien.append(!d.tramos.length?'No se detectó a nadie hablando.':faltanVoces?'Carga el modelo para distinguir quién habla.':'Pulsa una voz para marcar su fragmento (aproximado).',d.recortado?' Solo se analizaron los primeros 20 minutos.':'');
+    quien.replaceChildren(...voces.map(({voz,suma})=>{const e=document.createElement('button'),u=document.createElement('u');
+      e.type='button';e.title='Ver y escuchar los fragmentos de esta voz';e.setAttribute('aria-pressed','false');e.onclick=()=>elegirVoz(voz,tramos,e);
+      u.style.background=color(voz);e.append(u,`Voz ${voz}: ${reloj2(suma)}`);return e}));
+    quien.append(!d.tramos.length?'No se detectó a nadie hablando.':faltanVoces?'Carga el modelo para distinguir quién habla.':voces.length?'Elige una voz para ver sus mejores fragmentos.':'Nadie habla 3 segundos seguidos: marca el fragmento a mano.',
+      breves&&voces.length?` En gris: ${breves===1?'una voz que habla':breves+' voces que hablan'} muy poco.`:'',d.recortado?' Solo se analizaron los primeros 20 minutos.':'');
   }catch{if(vigente(a))quien.textContent='No se pudieron detectar las voces.'}
   finally{if(vigente(a)||!nueva.archivo.files[0])pintar(g)}
 }
 function mostrar(){
   const a=nueva.archivo.files[0];URL.revokeObjectURL(med.src);corte=Infinity;aviso.textContent='';rep.hidden=!a;nueva.archivo.classList.toggle('sin-nombre',a?.name===DE_YOUTUBE);
   soltar();txtmsg.textContent=AYUDA;if(texto.value===automatico)texto.value='';
-  linea.hidden=true;banda.replaceChildren();quien.textContent='';faltanVoces=false;med.classList.remove('solo');
+  linea.hidden=lupa.hidden=true;picos=null;arrastre=null;banda.replaceChildren();frags.replaceChildren();quien.textContent='';faltanVoces=false;med.classList.remove('solo');
   if(a){med.src=URL.createObjectURL(a);dibujar(a);analizar(a)}else{med.removeAttribute('src');med.load()}
 }
 nueva.archivo.onchange=()=>{nueva.inicio.value=0;nueva.duracion.value=15;mostrar()};

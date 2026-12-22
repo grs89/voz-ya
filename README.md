@@ -276,8 +276,8 @@ Variables de entorno, todas opcionales:
   ```
 
 - **No carga el modelo:** revisa la conexión a internet; se consulta Hugging Face aunque ya esté descargado.
-- **Hay varias personas en el audio:** pulsa una de las voces detectadas para marcar y escuchar su fragmento más largo; pulsa otra vez
-  para el siguiente.
+- **Hay varias personas en el audio:** elige una de las voces detectadas (la 1 es la que más habla) y pulsa uno de sus fragmentos.
+  Para afinarlo, arrástralo o estira sus bordes en la vista ampliada; pulsar en el espectro lo lleva a ese momento.
 - **Las voces detectadas no cuadran:** es una estimación; voces muy parecidas pueden salir como una sola. Escucha el fragmento antes de guardarlo.
 - **Avisos de `sox` o `flash-attn`:** no impiden generar audio.
 
