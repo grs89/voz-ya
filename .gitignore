@@ -1,0 +1,6 @@
+# grabaciones de voz y nombres: datos personales
+datos/
+.venv/
+__pycache__/
+.ruff_cache/
+.DS_Store

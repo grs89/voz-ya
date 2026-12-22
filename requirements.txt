@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+python-multipart
+soundfile
+numpy
+qwen-tts
+yt-dlp[default]
+deno
+silero-vad

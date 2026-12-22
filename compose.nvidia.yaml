@@ -1,0 +1,10 @@
+# Usar junto a compose.yaml en equipos con GPU NVIDIA
+services:
+  voces:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Voces</title>
+<style>
+body{font:16px/1.5 system-ui;max-width:1100px;margin:2rem auto;padding:0 1rem;color:#1d2a26;background:#fafbf9}
+form{display:grid;gap:.8rem;margin:0}h2{margin-top:0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:1.5rem;align-items:start;margin-top:1.5rem}
+section{min-width:0;padding:1.25rem;border:1px solid #d5dcd8;border-radius:10px;background:#fff}
+#descarga{grid-column:1/-1;justify-self:center;box-sizing:border-box;width:min(100%,36rem);text-align:center}label{display:grid;gap:.25rem}
+input,textarea,select{min-width:0;width:100%;box-sizing:border-box}[type=checkbox]{width:auto}
+input,textarea,select,button{font:inherit;padding:.55rem;border:1px solid #9aa8a2;border-radius:6px;background:#fff}
+.fila{display:grid;align-items:end;grid-template-columns:1fr 1fr;gap:.8rem}
+button{background:#17594a;color:#fff;border:0;cursor:pointer}button:disabled{opacity:.5}#bajar{text-align:center;padding:.55rem;border-radius:6px;background:#17594a;color:#fff;text-decoration:none}#borrar{justify-self:start;background:#fff;color:#a12a1e;border:1px solid}audio,video{width:100%}
+video{max-height:320px;background:#1d2a26;border-radius:6px}.tres{display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem;margin:.4rem 0}
+#avance{display:grid;gap:.25rem;max-width:36rem}#avance[hidden]{display:none}progress{width:100%;height:1rem;accent-color:#17594a}
+.solo{height:3.4rem}#linea{position:relative;margin-top:.4rem;cursor:pointer;border-radius:6px;overflow:hidden;background:#0d1b2a}#linea[hidden]{display:none}
+#espectro{display:block;width:100%;height:160px}#linea i{position:absolute;left:4px;font:11px/16px system-ui;color:#fff;text-shadow:0 0 3px #000;pointer-events:none}
+#banda{position:relative;height:22px;background:#e4e9e6}#banda span{position:absolute;top:0;bottom:0;overflow:hidden;font:bold 12px/22px system-ui;text-align:center;color:#000}
+#trozo,#aguja{position:absolute;top:0;bottom:0;pointer-events:none}#trozo{background:#fff3;border:solid #fff;border-width:0 2px;box-sizing:border-box}#aguja{width:2px;background:#ff5a4d}
+.sin-nombre{color:transparent}.sin-nombre::file-selector-button{color:#000}#quien{margin:.4rem 0}#quien span,#quien button{display:inline-block;margin:0 .5rem .4rem 0}#quien button{padding:.25rem .55rem;background:#fff;color:inherit;border:1px solid #9aa8a2}#quien button[aria-pressed=true]{border-color:#17594a;box-shadow:0 0 0 1px #17594a;font-weight:600}#quien u{display:inline-block;width:.8em;height:.8em;margin-right:.3em;border-radius:2px}
+</style>
+<h1>Voces</h1>
+<p>Servidor: <strong id="con" role="status">conectando…</strong><br>
+Hardware: <strong id="hw">detectando…</strong><br>
+Modelo: <strong id="mod" role="status">consultando…</strong></p>
+<button type="button" id="carga" hidden>Cargar modelo</button> <span id="cargamsg" role="status"></span>
+<div id="avance" hidden><progress max="100" aria-label="Avance de la carga del modelo"></progress><span></span></div>
+<main>
+<section>
+<h2>Agregar una voz</h2>
+<form id="nueva">
+<div><label>Enlace de tu video de YouTube<input id="yt" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" maxlength="300"></label>
+<div class="tres"><button type="button" id="traer">Traer de YouTube</button></div><progress max="100" aria-label="Descarga de YouTube" hidden></progress><span id="ytmsg" role="status">Solo videos tuyos o con permiso de quien habla.</span></div>
+<label>O elige un audio o video<input type="file" name="archivo" accept="audio/*,video/*,.opus,.ogg,.oga,.m4a" required></label>
+<div id="rep" hidden><video controls playsinline aria-label="Archivo elegido"></video>
+<div id="linea" hidden><canvas id="espectro" width="1000" height="160" role="img" aria-label="Espectro de frecuencias del audio, de 0 a 8 kHz"></canvas>
+<i style="top:0">8 kHz</i><i style="top:72px">2 kHz</i><i style="top:142px">0</i>
+<div id="banda"></div><b id="trozo"></b><b id="aguja"></b></div>
+<progress max="100" aria-label="Análisis de voces" hidden></progress><p id="quien" role="status"></p>
+<div class="tres"><button type="button" id="ini">Empieza aquí</button><button type="button" id="fin">Termina aquí</button>
+<button type="button" id="oir">Escuchar fragmento</button></div><span role="status"></span></div>
+<div class="fila"><label>Empieza en (segundos)<input type="number" name="inicio" value="0" min="0" step="0.1"></label>
+<label>Duración (3 a 30)<input type="number" name="duracion" value="15" min="3" max="30" step="0.1"></label></div>
+<label>Lo que dice ese fragmento, palabra por palabra<textarea name="ref_text" rows="3" minlength="5" required></textarea></label>
+<label>Nombre de la voz<input name="nombre" maxlength="80" required></label>
+<button>Guardar voz</button><progress max="100" aria-label="Guardando la voz" hidden></progress><p role="status"></p>
+</form>
+</section>
+<section>
+<h2>Generar audio</h2>
+<form id="gen">
+<label>Voz<select name="voz_id" required></select></label>
+<button type="button" id="borrar" disabled>Borrar esta voz</button>
+<label>Texto<textarea name="texto" rows="4" maxlength="1000" required></textarea></label>
+<button>Generar</button><progress max="100" aria-label="Generación del audio" hidden></progress><p role="status"></p>
+</form>
+</section>
+<section id="descarga"><h2>Escuchar y descargar</h2>
+<p id="vacio">Aquí aparecerá el audio cuando lo generes.</p>
+<audio controls hidden></audio>
+<div id="bajadas" hidden><div class="fila"><a id="bajar">Descargar WAV</a><button type="button" id="mp3">Descargar MP3</button></div><progress max="100" aria-label="Conversión a MP3" hidden></progress><span role="status"></span></div>
+</section>
+</main>
+<script>
+const bajadas=document.querySelector('#bajadas'),borrar=document.querySelector('#borrar'),gen=document.querySelector('#gen'),nueva=document.querySelector('#nueva');
+// n: porcentaje; null = en curso sin porcentaje; undefined = ocultar
+function pintar(b,n){b.hidden=n===undefined;if(n==null)b.removeAttribute('value');else b.value=n}
+async function cargar(){
+  const v=await (await fetch('/voces')).json();
+  gen.voz_id.replaceChildren(...v.map(x=>new Option(x.nombre,x.id)));
+  borrar.disabled=!v.length;
+}
+function enviar(f,espera,accion){f.onsubmit=async e=>{e.preventDefault();
+  const b=f.querySelector('button:not([type])'),p=f.querySelector(':scope>p'),g=f.querySelector(':scope>progress');b.disabled=true;p.textContent=espera;pintar(g,null);setTimeout(estado,300);
+  try{const r=await accion(f);
+    if(!r.ok){const d=(await r.json().catch(()=>({}))).detail;throw Error(typeof d==='string'?d:'Revisa los datos e intenta de nuevo');}
+    p.textContent=await f.listo(r);
+  }catch(x){p.textContent=x.message}finally{b.disabled=false;pintar(g)}}}
+gen.listo=async r=>{const a=document.querySelector('#descarga audio');URL.revokeObjectURL(a.src);a.src=URL.createObjectURL(await r.blob());a.hidden=false;
+  const d=document.querySelector('#bajar');d.href=a.src;d.download=`${gen.voz_id.selectedOptions[0].text}.wav`;bajadas.hidden=false;document.querySelector('#vacio').hidden=true;bajadas.querySelector('span').textContent='';a.scrollIntoView({block:'center'});return 'Listo. El audio está abajo'};
+nueva.listo=async()=>{nueva.reset();mostrar();await cargar();return 'Voz guardada'};
+enviar(gen,'Generando…',f=>fetch('/audios',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(f)))}));
+enviar(nueva,'Guardando…',f=>fetch('/voces',{method:'POST',body:new FormData(f)}));
+document.querySelector('#mp3').onclick=async e=>{
+  const b=e.target,w=document.querySelector('#bajar'),m=bajadas.querySelector('span'),nombre=w.download.replace(/wav$/,'mp3');
+  const g=bajadas.querySelector('progress');
+  b.disabled=true;m.textContent='Convirtiendo…';pintar(g,null);
+  try{const fd=new FormData();fd.set('archivo',await (await fetch(w.href)).blob(),'audio.wav');
+    const r=await fetch('/mp3',{method:'POST',body:fd});if(!r.ok)throw Error();
+    const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=nombre;a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);m.textContent='';
+  }catch{m.textContent='No se pudo convertir a MP3. Intenta de nuevo'}finally{b.disabled=false;pintar(g)}
+};
+borrar.onclick=async()=>{
+  const o=gen.voz_id.selectedOptions[0],p=gen.querySelector('p');
+  if(!confirm(`¿Borrar la voz "${o.text}"? No se puede deshacer.`))return;
+  borrar.disabled=true;
+  try{const r=await fetch('/voces/'+o.value,{method:'DELETE'});
+    if(!r.ok&&r.status!==404)throw Error();
+    await cargar();p.textContent=`Voz "${o.text}" borrada`;
+  }catch{p.textContent='No se pudo borrar la voz. Intenta de nuevo';borrar.disabled=false}
+};
+const yt=document.querySelector('#yt'),traer=document.querySelector('#traer'),ytmsg=document.querySelector('#ytmsg');
+yt.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();traer.click()}};
+traer.onclick=async()=>{
+  const g=ytmsg.previousElementSibling,tarea=String(Math.random()).slice(2,20);
+  traer.disabled=true;ytmsg.textContent='Buscando el video…';pintar(g,null);
+  const t=setInterval(async()=>{
+    const n=(await fetch('/youtube/'+tarea).then(r=>r.json()).catch(()=>({}))).progreso;
+    if(n!=null&&traer.disabled){pintar(g,n);ytmsg.textContent=`Descargando: ${n} %`}
+  },500);
+  try{const r=await fetch('/youtube',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:yt.value,tarea})});
+    if(!r.ok){const d=(await r.json().catch(()=>({}))).detail;throw Error(typeof d==='string'?d:'No pude descargar ese video')}
+    const b=await r.blob(),d=new DataTransfer();d.items.add(new File([b],DE_YOUTUBE,{type:b.type}));
+    nueva.archivo.files=d.files;nueva.archivo.onchange();ytmsg.textContent='Listo. Marca el fragmento en el reproductor';
+  }catch(x){ytmsg.textContent=x.message}finally{clearInterval(t);traer.disabled=false;pintar(g)}
+};
+const rep=document.querySelector('#rep'),med=rep.querySelector('video'),aviso=rep.querySelector(':scope>span');
+let corte=Infinity,faltanVoces=false;
+const DE_YOUTUBE='audio de YouTube';
+const linea=document.querySelector('#linea'),banda=document.querySelector('#banda'),quien=document.querySelector('#quien'),lienzo=document.querySelector('#espectro');
+const COLOR=['#b8c2bd','#e69f00','#56b4e9','#2fbf8f','#f0e442','#d98cb3','#ff8552'];
+const color=v=>v?COLOR[(v-1)%6+1]:COLOR[0],reloj2=t=>`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+const vigente=a=>nueva.archivo.files[0]===a;
+function marcar(){
+  const d=med.duration;if(!(d>0))return;
+  trozo.style.left=nueva.inicio.value/d*100+'%';trozo.style.width=Math.min(nueva.duracion.value,d-nueva.inicio.value)/d*100+'%';
+  aguja.style.left=med.currentTime/d*100+'%';
+}
+const trozo=document.querySelector('#trozo'),aguja=document.querySelector('#aguja');
+for(const e of ['timeupdate','seeking','loadedmetadata'])med.addEventListener(e,marcar);
+nueva.inicio.addEventListener('input',marcar);nueva.duracion.addEventListener('input',marcar);
+med.addEventListener('loadedmetadata',()=>med.classList.toggle('solo',!med.videoWidth));
+linea.onclick=e=>{const r=linea.getBoundingClientRect();if(med.duration>0)med.currentTime=(e.clientX-r.left)/r.width*med.duration};
+// magnitudes de una ventana de 512 muestras (FFT radix-2)
+function fft(x,o){
+  const N=512,re=new Float32Array(N),im=new Float32Array(N);
+  for(let i=0,j=0;i<N;i++){
+    re[j]=(x[o+i]||0)*(.5-.5*Math.cos(2*Math.PI*i/(N-1)));
+    let m=N>>1;while(m&&j&m){j^=m;m>>=1}j|=m;
+  }
+  for(let L=2;L<=N;L<<=1)for(let k=0;k<L/2;k++){
+    const c=Math.cos(2*Math.PI*k/L),s=-Math.sin(2*Math.PI*k/L);
+    for(let i=k;i<N;i+=L){const j=i+L/2,a=re[j]*c-im[j]*s,b=re[j]*s+im[j]*c;re[j]=re[i]-a;im[j]=im[i]-b;re[i]+=a;im[i]+=b}
+  }
+  return re.subarray(0,256).map((v,i)=>v*v+im[i]*im[i]);
+}
+async function dibujar(a){
+  let x;
+  try{
+    // shortcut: decodifica el archivo entero en memoria, por eso se limita a 100 MB
+    if(a.size>1e8)return;
+    x=(await new OfflineAudioContext(1,1,16000).decodeAudioData(await a.arrayBuffer())).getChannelData(0);
+  }catch{return}
+  if(!vigente(a))return;
+  const W=lienzo.width,H=lienzo.height,g=lienzo.getContext('2d'),img=g.createImageData(W,H),db=new Float32Array(W*H);let max=-Infinity;
+  for(let c=0;c<W;c++){
+    const m=new Float32Array(256);
+    for(let k=0;k<4;k++)fft(x,Math.floor((c+k/4)*x.length/W)).forEach((v,i)=>m[i]+=v);
+    for(let y=0;y<H;y++){const v=10*Math.log10(m[Math.floor(((H-1-y)/H)**2*256)]+1e-9);db[y*W+c]=v;if(v>max)max=v}
+  }
+  const P=[[13,27,42],[23,89,74],[86,180,120],[250,240,140]];
+  db.forEach((v,i)=>{const t=Math.max(0,Math.min(.999,(v-max+70)/70))*3,k=Math.floor(t);
+    for(let j=0;j<3;j++)img.data[i*4+j]=P[k][j]+(P[k+1][j]-P[k][j])*(t-k);img.data[i*4+3]=255});
+  g.putImageData(img,0,0);linea.hidden=false;marcar();
+}
+// marca el tramo más largo de esa voz; al pulsar otra vez, el siguiente
+function elegirVoz(v,tramos,boton){
+  const suyos=tramos.filter(t=>t.voz===v&&t.fin-t.inicio>=3.2).sort((a,b)=>(b.fin-b.inicio)-(a.fin-a.inicio));let n=0;
+  return()=>{
+    if(!suyos.length){aviso.textContent=`La voz ${v} no habla 3 segundos seguidos: elige otra o marca el fragmento a mano.`;return}
+    const t=suyos[n++%suyos.length],i=Math.ceil(t.inicio*10)/10;
+    nueva.inicio.value=i.toFixed(1);nueva.duracion.value=Math.min(15,Math.floor((t.fin-i)*10)/10).toFixed(1);marcar();
+    for(const b of quien.querySelectorAll('button'))b.setAttribute('aria-pressed',b===boton);
+    aviso.textContent=`Voz ${v}: ${nueva.duracion.value} s desde ${reloj2(i)}${suyos.length>1?` (fragmento ${(n-1)%suyos.length+1} de ${suyos.length}; pulsa otra vez para el siguiente)`:''}. Comprueba que solo se oiga a esa persona.`;
+    document.querySelector('#oir').click();
+  };
+}
+async function analizar(a){
+  const g=quien.previousElementSibling;pintar(g,null);quien.textContent='Buscando voces…';
+  try{
+    const fd=new FormData();fd.set('archivo',a);const r=await fetch('/analizar',{method:'POST',body:fd});
+    if(!vigente(a))return;if(!r.ok)throw 0;
+    const d=await r.json();if(!vigente(a))return;
+    if(!(med.duration>0))await new Promise(f=>med.addEventListener('loadedmetadata',f,{once:true}));
+    const T=med.duration,suma={};
+    banda.replaceChildren(...d.tramos.map(t=>{const e=document.createElement('span');suma[t.voz]=(suma[t.voz]||0)+t.fin-t.inicio;
+      e.style.cssText=`left:${t.inicio/T*100}%;width:${(t.fin-t.inicio)/T*100}%;background:${color(t.voz)}`;
+      e.title=`${t.voz?'Voz '+t.voz:'Habla'}: ${reloj2(t.inicio)} a ${reloj2(t.fin)}`;if(t.voz&&(t.fin-t.inicio)/T>.03)e.textContent=t.voz;return e}));
+    faltanVoces=!d.distingue&&d.tramos.length>0;
+    quien.replaceChildren(...Object.entries(suma).filter(([v])=>v!=='0'||!d.distingue).map(([v,s])=>{const e=document.createElement(v==='0'?'span':'button'),u=document.createElement('u');
+      if(v!=='0'){e.type='button';e.title='Marcar y escuchar un fragmento de esta voz';e.setAttribute('aria-pressed','false');e.onclick=elegirVoz(+v,d.tramos,e)}
+      u.style.background=color(+v);e.append(u,`${v==='0'?'Habla':'Voz '+v}: ${reloj2(s)}`);return e}));
+    quien.append(!d.tramos.length?'No se detectó a nadie hablando.':faltanVoces?'Carga el modelo para distinguir quién habla.':'Pulsa una voz para marcar su fragmento (aproximado).',d.recortado?' Solo se analizaron los primeros 20 minutos.':'');
+  }catch{if(vigente(a))quien.textContent='No se pudieron detectar las voces.'}
+  finally{if(vigente(a)||!nueva.archivo.files[0])pintar(g)}
+}
+function mostrar(){
+  const a=nueva.archivo.files[0];URL.revokeObjectURL(med.src);corte=Infinity;aviso.textContent='';rep.hidden=!a;nueva.archivo.classList.toggle('sin-nombre',a?.name===DE_YOUTUBE);
+  linea.hidden=true;banda.replaceChildren();quien.textContent='';faltanVoces=false;med.classList.remove('solo');
+  if(a){med.src=URL.createObjectURL(a);dibujar(a);analizar(a)}else{med.removeAttribute('src');med.load()}
+}
+nueva.archivo.onchange=()=>{nueva.inicio.value=0;nueva.duracion.value=15;mostrar()};
+med.onerror=()=>{if(nueva.archivo.files[0])aviso.textContent='El navegador no puede reproducir este archivo. Escribe los segundos a mano.'};
+med.ontimeupdate=()=>{if(med.currentTime>=corte){med.pause();corte=Infinity}};
+med.onseeking=()=>{if(Math.abs(med.currentTime-nueva.inicio.value)>.1)corte=Infinity};
+document.querySelector('#ini').onclick=()=>{nueva.inicio.value=med.currentTime.toFixed(1);marcar();aviso.textContent=`Empieza en ${nueva.inicio.value} s`};
+document.querySelector('#fin').onclick=()=>{
+  const d=(med.currentTime-nueva.inicio.value).toFixed(1);
+  if(d<3||d>30){aviso.textContent=`El fragmento debe durar de 3 a 30 segundos (ahora: ${d})`;return}
+  nueva.duracion.value=d;marcar();aviso.textContent=`Fragmento de ${d} s desde el segundo ${nueva.inicio.value}`;
+};
+document.querySelector('#oir').onclick=()=>{
+  med.currentTime=+nueva.inicio.value;corte=+nueva.inicio.value+ +nueva.duracion.value;med.play().catch(()=>{});
+};
+cargar();
+const MODELO={'sin cargar':'sin cargar (se carga con el botón o al generar)',cargando:'cargando…',generando:'cargado, trabajando…',listo:'cargado y listo'};
+const poner=(id,t)=>{const e=document.querySelector(id);if(e.textContent!==t)e.textContent=t};
+const carga=document.querySelector('#carga');
+carga.onclick=async()=>{
+  carga.disabled=true;poner('#cargamsg','');setTimeout(estado,300);
+  try{const r=await fetch('/modelo',{method:'POST'});if(!r.ok)throw 0;poner('#cargamsg','')}
+  catch{poner('#cargamsg','No se pudo cargar el modelo. Revisa la conexión a internet y el registro del servidor')}
+  finally{carga.disabled=false;estado()}
+};
+const avance=document.querySelector('#avance'),barra=avance.querySelector('progress');
+const ETAPA={preparando:'Preparando',descargando:'Descargando el modelo (solo la primera vez)',cargando:'Cargando en memoria'};
+const genBarra=gen.querySelector(':scope>progress');
+function avanzar(h){
+  if(!genBarra.hidden){
+    const n=h?.modelo==='generando'?h.progreso:null;pintar(genBarra,n);
+    gen.querySelector('p').textContent=n===null?(h?.modelo==='cargando'?'Cargando el modelo…':'Generando…'):`Generando: ${n} % aprox.`;
+  }
+  avance.hidden=h?.modelo!=='cargando';if(avance.hidden)return;
+  const n=h.progreso;pintar(barra,n);
+  avance.querySelector('span').textContent=ETAPA[h.etapa]+(n===null?'…':`: ${n} %`);
+}
+let reloj;
+async function estado(){
+  let h;
+  try{const r=await fetch('/hardware',{signal:AbortSignal.timeout(10000)});poner('#con','conectado');
+    if(!r.ok)throw 0;
+    h=await r.json();poner('#hw',`${h.nombre} [${h.dispositivo}]`);
+    poner('#mod',h.dispositivo==='prueba'?'no se usa en modo de prueba':`${h.nombre_modelo}: ${MODELO[h.modelo]}`);
+    carga.hidden=h.dispositivo==='prueba'||h.modelo!=='sin cargar';
+  }catch(x){if(x!==0)poner('#con','sin conexión');poner('#hw','no se pudo detectar');poner('#mod','desconocido');carga.hidden=true}
+  avanzar(h);if(faltanVoces&&h?.modelo==='listo'){faltanVoces=false;analizar(nueva.archivo.files[0])}
+  clearTimeout(reloj);reloj=setTimeout(estado,h?.modelo==='cargando'||!genBarra.hidden?700:3000);
+}
+estado();
+</script></html>
