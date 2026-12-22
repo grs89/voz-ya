@@ -41,7 +41,9 @@ Modelo: <strong id="mod" role="status">consultando…</strong></p>
 <button type="button" id="oir">Escuchar fragmento</button></div><span role="status"></span></div>
 <div class="fila"><label>Empieza en (segundos)<input type="number" name="inicio" value="0" min="0" step="0.1"></label>
 <label>Duración (3 a 30)<input type="number" name="duracion" value="15" min="3" max="30" step="0.1"></label></div>
-<label>Lo que dice ese fragmento, palabra por palabra<textarea name="ref_text" rows="3" minlength="5" required></textarea></label>
+<div><label>Lo que dice ese fragmento, palabra por palabra<textarea name="ref_text" rows="3" minlength="5" maxlength="1000" required></textarea></label>
+<progress max="100" aria-label="Transcripción del fragmento" hidden></progress><span id="txtmsg" role="status">Se escribe solo al elegir el fragmento. Tú lo revisas.</span>
+<div class="tres"><button type="button" id="transcribir">Transcribir</button></div></div>
 <label>Nombre de la voz<input name="nombre" maxlength="80" required></label>
 <button>Guardar voz</button><progress max="100" aria-label="Guardando la voz" hidden></progress><p role="status"></p>
 </form>
@@ -173,9 +175,36 @@ function elegirVoz(v,tramos,boton){
     nueva.inicio.value=i.toFixed(1);nueva.duracion.value=Math.min(15,Math.floor((t.fin-i)*10)/10).toFixed(1);marcar();
     for(const b of quien.querySelectorAll('button'))b.setAttribute('aria-pressed',b===boton);
     aviso.textContent=`Voz ${v}: ${nueva.duracion.value} s desde ${reloj2(i)}${suyos.length>1?` (fragmento ${(n-1)%suyos.length+1} de ${suyos.length}; pulsa otra vez para el siguiente)`:''}. Comprueba que solo se oiga a esa persona.`;
-    document.querySelector('#oir').click();
+    document.querySelector('#oir').click();transcribir();
   };
 }
+const texto=nueva.ref_text,txtmsg=document.querySelector('#txtmsg'),AYUDA=txtmsg.textContent;
+let pedido=null,automatico='';
+// deja de esperar la transcripción en curso, si la hay
+function soltar(){pedido?.abort();pedido=null;texto.readOnly=false;pintar(txtmsg.previousElementSibling)}
+async function transcribir(){
+  const a=nueva.archivo.files[0],g=txtmsg.previousElementSibling;
+  if(!a){txtmsg.textContent='Primero elige un audio o trae un video';return}
+  if(!nueva.inicio.checkValidity()||!nueva.duracion.checkValidity()){txtmsg.textContent='El fragmento debe durar de 3 a 30 segundos';return}
+  soltar();const yo=pedido=new AbortController(),antes=texto.value;
+  // vacío mientras tanto: así no se guarda la voz con el texto de otro fragmento
+  texto.value='';texto.readOnly=true;txtmsg.textContent='Escuchando y escribiendo…';pintar(g,null);
+  const t=setInterval(async()=>{
+    const n=(await fetch('/transcribir').then(r=>r.json()).catch(()=>({}))).progreso;
+    if(pedido!==yo)return;pintar(g,n??null);
+    txtmsg.textContent=n==null?'Escuchando y escribiendo…':`Descargando Whisper (solo la primera vez): ${n} %`;
+  },700);
+  try{
+    const fd=new FormData();fd.set('archivo',a);fd.set('inicio',nueva.inicio.value);fd.set('duracion',nueva.duracion.value);
+    const r=await fetch('/transcribir',{method:'POST',body:fd,signal:yo.signal});if(!r.ok)throw 0;
+    const d=await r.json();if(pedido!==yo)return;
+    texto.value=automatico=d.texto;
+    txtmsg.textContent=d.texto?'Léelo mientras escuchas el fragmento y corrige lo que no coincida. Al guardar la voz lo apruebas.':'No se entendió nada en ese fragmento. Elige otro o escríbelo a mano.';
+  }catch{if(pedido===yo){texto.value=antes;txtmsg.textContent='No se pudo transcribir. Intenta de nuevo o escríbelo a mano.'}}
+  finally{clearInterval(t);if(pedido===yo)soltar()}
+}
+document.querySelector('#transcribir').onclick=transcribir;
+nueva.inicio.addEventListener('change',()=>{if(nueva.archivo.files[0])transcribir()});nueva.duracion.addEventListener('change',()=>{if(nueva.archivo.files[0])transcribir()});
 async function analizar(a){
   const g=quien.previousElementSibling;pintar(g,null);quien.textContent='Buscando voces…';
   try{
@@ -197,6 +226,7 @@ async function analizar(a){
 }
 function mostrar(){
   const a=nueva.archivo.files[0];URL.revokeObjectURL(med.src);corte=Infinity;aviso.textContent='';rep.hidden=!a;nueva.archivo.classList.toggle('sin-nombre',a?.name===DE_YOUTUBE);
+  soltar();txtmsg.textContent=AYUDA;if(texto.value===automatico)texto.value='';
   linea.hidden=true;banda.replaceChildren();quien.textContent='';faltanVoces=false;med.classList.remove('solo');
   if(a){med.src=URL.createObjectURL(a);dibujar(a);analizar(a)}else{med.removeAttribute('src');med.load()}
 }
@@ -208,7 +238,7 @@ document.querySelector('#ini').onclick=()=>{nueva.inicio.value=med.currentTime.t
 document.querySelector('#fin').onclick=()=>{
   const d=(med.currentTime-nueva.inicio.value).toFixed(1);
   if(d<3||d>30){aviso.textContent=`El fragmento debe durar de 3 a 30 segundos (ahora: ${d})`;return}
-  nueva.duracion.value=d;marcar();aviso.textContent=`Fragmento de ${d} s desde el segundo ${nueva.inicio.value}`;
+  nueva.duracion.value=d;marcar();aviso.textContent=`Fragmento de ${d} s desde el segundo ${nueva.inicio.value}`;transcribir();
 };
 document.querySelector('#oir').onclick=()=>{
   med.currentTime=+nueva.inicio.value;corte=+nueva.inicio.value+ +nueva.duracion.value;med.play().catch(()=>{});

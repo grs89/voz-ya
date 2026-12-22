@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 
-from . import analisis, audios, modelo, voces, youtube
+from . import analisis, audios, modelo, transcripcion, voces, youtube
 from .config import MODELO, MODO_PRUEBA, RAIZ
 
 app = FastAPI(title="Voces")
@@ -12,6 +12,7 @@ app.include_router(voces.router)
 app.include_router(youtube.router)
 app.include_router(audios.router)
 app.include_router(analisis.router)
+app.include_router(transcripcion.router)
 
 
 @app.get("/")

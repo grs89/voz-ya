@@ -27,8 +27,8 @@ Tiempos medidos en un Mac M4 Pro con frases de unos 5 segundos. Falta probarlo e
 - Con GPU NVIDIA: una GTX 16, RTX o posterior (CUDA 13 no admite las GTX 900 y 1000), un controlador
   compatible con CUDA 13 y, en Linux, el
   [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
-- Sin GPU: 12 GB de memoria disponibles para Docker.
-- Unos 20 GB libres e internet, también cada vez que se carga el modelo.
+- Sin GPU: 14 GB de memoria para Docker. Con 12 GB funciona, pero al límite.
+- Unos 22 GB libres e internet, también cada vez que se carga el modelo.
 
 Copia la carpeta del proyecto **sin `.venv/`**. Si quieres llevarte tus voces, incluye `datos/`;
 si la clonas de GitHub, cópiala aparte, porque no se sube al repositorio.
@@ -48,6 +48,7 @@ docker compose up -d --build
 ```
 
 Abre <http://127.0.0.1:8000> y pulsa **Cargar modelo**. La primera vez descarga unos 4,5 GB.
+Al transcribir el primer fragmento descarga Whisper, otros 1,6 GB.
 
 ### Uso diario
 
@@ -137,7 +138,7 @@ flowchart LR
         A[Servidor FastAPI<br/>app/]
         F[ffmpeg<br/>recorta el fragmento]
         Y[yt-dlp + deno<br/>baja el audio]
-        M[Qwen3-TTS<br/>NVIDIA, Mac o CPU]
+        M[Qwen3-TTS y Whisper<br/>NVIDIA, Mac o CPU]
         D[(datos/<br/>voces guardadas)]
         C[(Caché del modelo)]
     end
@@ -173,6 +174,7 @@ app/            Servidor
   youtube.py    Traer audio de YouTube
   audios.py     Generar WAV y convertir a MP3
   analisis.py   Detectar cuándo se habla y cuántas voces hay
+  transcripcion.py  Escribir lo que se dice en el fragmento
 web/            Página web
 tests/          Pruebas
 datos/          Tus voces (se crea al guardar la primera)
@@ -189,6 +191,8 @@ datos/          Tus voces (se crea al guardar la primera)
 | `GET /youtube/{tarea}` | Avance de esa descarga |
 | `GET /voces` | Lista las voces |
 | `POST /analizar` | Dice cuándo se habla y qué voz es |
+| `POST /transcribir` | Escribe lo que se dice en el fragmento |
+| `GET /transcribir` | Avance de la descarga de Whisper |
 | `POST /voces` | Guarda una voz |
 | `DELETE /voces/{id}` | Borra una voz |
 | `POST /audios` | Genera un WAV |
@@ -213,7 +217,10 @@ sequenceDiagram
         Y-->>S: Audio
         S-->>W: Audio, sin guardar copia
     end
-    P->>W: Marca el fragmento y lo transcribe
+    P->>W: Marca el fragmento
+    W->>S: POST /transcribir
+    S-->>W: Texto escrito por Whisper
+    P->>W: Revisa el texto y lo aprueba
     W->>S: POST /voces
     S->>S: ffmpeg recorta el fragmento
     S->>D: Guarda referencia.wav y voz.json
@@ -251,6 +258,7 @@ Variables de entorno, todas opcionales:
 | `DISPOSITIVO` | se detecta | Forzar `cuda:0`, `mps` o `cpu` |
 | `DATOS` | `datos/` | Carpeta de las voces |
 | `MODELO` | `Qwen/Qwen3-TTS-12Hz-1.7B-Base` | Modelo de Hugging Face |
+| `WHISPER` | `openai/whisper-large-v3-turbo` | Modelo que transcribe el fragmento |
 | `MODO_PRUEBA` | apagado | Con `1` genera un tono, sin cargar el modelo |
 
 ## Problemas frecuentes
@@ -258,6 +266,7 @@ Variables de entorno, todas opcionales:
 - **Notas de voz de WhatsApp:** guarda el audio en el equipo (`.opus`, `.ogg` o `.m4a`) y elígelo en la página.
   Mandarte un audio no autoriza a clonar la voz: pide permiso a quien habla.
 - **El audio sale raro o con ruido al final:** la transcripción debe coincidir palabra por palabra con el fragmento.
+  Whisper la escribe solo, pero puede fallar con nombres propios, música o ruido: léela mientras escuchas.
 - **YouTube deja de funcionar:** actualiza `yt-dlp` y reinicia el servicio. En Docker, ejecuta `docker compose build --no-cache` y arráncalo de nuevo.
 
   ```bash
@@ -284,11 +293,12 @@ No necesitan GPU, modelo ni internet:
 
 ```bash
 .venv/bin/python -m tests.test_analisis
+.venv/bin/python -m tests.test_transcripcion
 ```
 
 `datos/` contiene grabaciones de voz y nombres: no la subas a un repositorio.
 
 ## Licencia
 
-El código usa la licencia [MIT](LICENSE). El modelo Qwen3-TTS y las dependencias tienen las suyas.
+El código usa la licencia [MIT](LICENSE). Los modelos Qwen3-TTS y Whisper, y las dependencias tienen las suyas.
 La licencia no da permiso para clonar la voz de nadie: eso lo autoriza cada persona.

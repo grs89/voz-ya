@@ -9,6 +9,7 @@ from .config import DATOS, DISPOSITIVO, MODELO, MODO_PRUEBA
 
 candado = threading.Lock()  # una sola generación a la vez en la GPU
 _modelo = None
+_cargando = False
 _prompts = {}
 _etapa = "preparando"  # preparando, descargando o cargando
 _total = 0  # bytes que se esperan al terminar la etapa
@@ -35,14 +36,14 @@ def hardware() -> dict:
     return {"dispositivo": disp, "nombre": nombre}
 
 
-def _en_disco() -> int:
+def en_disco(repo: str) -> int:
     """Bytes del modelo ya guardados, incluida una descarga a medias."""
     from huggingface_hub import constants
     from huggingface_hub.file_download import repo_folder_name
 
-    carpeta = Path(MODELO)
+    carpeta = Path(repo)
     if not carpeta.is_dir():
-        carpeta = Path(constants.HF_HUB_CACHE) / repo_folder_name(repo_id=MODELO, repo_type="model") / "blobs"
+        carpeta = Path(constants.HF_HUB_CACHE) / repo_folder_name(repo_id=repo, repo_type="model") / "blobs"
     total = 0
     for p in carpeta.rglob("*"):
         try:
@@ -60,7 +61,7 @@ def _descargar():
         return
     archivos = HfApi().model_info(MODELO, files_metadata=True).siblings
     _total = sum(a.size or 0 for a in archivos)
-    if _en_disco() < _total * 0.999:
+    if en_disco(MODELO) < _total * 0.999:
         _etapa = "descargando"
         snapshot_download(MODELO)
 
@@ -76,7 +77,7 @@ def progreso() -> dict:
         return {"etapa": "generando", "progreso": min(95, int(_pasos * 100 / max(1, _pasos_previstos)))}
     etapa, total, hecho = _etapa, _total, None
     if etapa == "descargando":
-        hecho = _en_disco()
+        hecho = en_disco(MODELO)
     elif etapa == "cargando":
         import torch
 
@@ -90,25 +91,34 @@ def progreso() -> dict:
 
 def cargar_modelo():
     """Llamar siempre con el candado tomado."""
-    global _modelo, _etapa, _total
+    global _cargando
     if _modelo is None:
-        _etapa = "preparando"
-        _descargar()
-        _etapa = "preparando"
-        import torch
-        from qwen_tts import Qwen3TTSModel
+        _cargando = True
+        try:
+            _cargar()
+        finally:
+            _cargando = False
 
-        disp = hardware()["dispositivo"]
-        # en disco ocupa 2 bytes por valor; en Mac se carga con 4
-        _total = _en_disco() * (1 if disp.startswith("cuda") else 2)
-        _etapa = "cargando"
-        _modelo = Qwen3TTSModel.from_pretrained(
-            MODELO,
-            device_map=disp,
-            dtype=torch.bfloat16 if disp.startswith("cuda") else torch.float32,
-            attn_implementation="sdpa",
-        )
-        _modelo.model.talker.register_forward_hook(_contar_paso)
+
+def _cargar():
+    global _modelo, _etapa, _total
+    _etapa = "preparando"
+    _descargar()
+    _etapa = "preparando"
+    import torch
+    from qwen_tts import Qwen3TTSModel
+
+    disp = hardware()["dispositivo"]
+    # en disco ocupa 2 bytes por valor; en Mac se carga con 4
+    _total = en_disco(MODELO) * (1 if disp.startswith("cuda") else 2)
+    _etapa = "cargando"
+    _modelo = Qwen3TTSModel.from_pretrained(
+        MODELO,
+        device_map=disp,
+        dtype=torch.bfloat16 if disp.startswith("cuda") else torch.float32,
+        attn_implementation="sdpa",
+    )
+    _modelo.model.talker.register_forward_hook(_contar_paso)
 
 
 def generar(voz_id: str, ref_text: str, texto: str):
@@ -147,5 +157,5 @@ def olvidar_voz(voz_id: str):
 def estado() -> str:
     ocupado = candado.locked()
     if _modelo is None:
-        return "cargando" if ocupado else "sin cargar"
+        return "cargando" if _cargando else "sin cargar"  # Whisper también toma el candado
     return "generando" if ocupado else "listo"

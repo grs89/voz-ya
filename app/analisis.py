@@ -41,14 +41,14 @@ def unir(tramos: list[dict]) -> list[dict]:
     return unidos
 
 
-def leer_audio(archivo: UploadFile) -> np.ndarray:
+def leer_audio(archivo: UploadFile, inicio: float = 0, duracion: float = MAX_SEGUNDOS, sr: int = SR) -> np.ndarray:
     with tempfile.TemporaryDirectory() as carpeta:
         original = Path(carpeta) / "original"
         with original.open("wb") as f:
             shutil.copyfileobj(archivo.file, f)
         r = subprocess.run(
-            ["ffmpeg", "-v", "error", "-protocol_whitelist", "file,pipe", "-t", str(MAX_SEGUNDOS), "-i", str(original),
-             "-vn", "-ac", "1", "-ar", str(SR), "-f", "f32le", "pipe:1"],
+            ["ffmpeg", "-v", "error", "-protocol_whitelist", "file,pipe", "-ss", str(inicio), "-t", str(duracion), "-i", str(original),
+             "-vn", "-ac", "1", "-ar", str(sr), "-f", "f32le", "pipe:1"],
             capture_output=True, timeout=120,
         )
     if r.returncode or not r.stdout:
