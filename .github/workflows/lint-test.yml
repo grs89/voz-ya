@@ -1,0 +1,53 @@
+name: Lint & Test
+
+# Lo llama ci.yml; sin triggers propios para no ejecutarse dos veces.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      # Los mismos paquetes de sistema que instala el Dockerfile
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg sox libsndfile1
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt ruff
+
+      # Solo errores reales: sintaxis, comparaciones inválidas y nombres sin definir
+      - name: Lint
+        run: ruff check --select E9,F63,F7,F82 app tests
+
+      - name: Validate requirements
+        run: python -m pip check
+
+      # Los tests son scripts con assert, no funciones de pytest
+      - name: Run tests
+        run: |
+          for archivo in tests/test_*.py; do
+            modulo="tests.$(basename "$archivo" .py)"
+            echo "== $modulo"
+            python -m "$modulo"
+          done

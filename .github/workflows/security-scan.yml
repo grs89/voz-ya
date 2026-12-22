@@ -1,0 +1,71 @@
+name: Security Scan
+
+# En push y PR lo llama ci.yml; aquí solo queda el escaneo semanal.
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1' # Lunes a las 03:00 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  security-scan-code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read # gitleaks lee los commits del PR
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # gitleaks necesita el historial
+          persist-credentials: false
+
+      - name: Check for hardcoded secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pip-audit
+
+      # Informativo: el fallo se ve en la ejecución, pero no bloquea
+      - name: Audit Python dependencies
+        continue-on-error: true
+        run: pip-audit
+
+  security-scan-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build Docker image for scan
+        run: docker build -t "voz-ya:${GITHUB_SHA}" .
+
+      # Fijado por SHA porque las etiquetas de una action se pueden mover.
+      # Informativo: el fallo se ve en la ejecución, pero no bloquea
+      - name: Scan image with Trivy
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: voz-ya:${{ github.sha }}
+          format: table
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
