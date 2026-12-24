@@ -1,11 +1,15 @@
 name: Security Scan
 
-# En push y PR lo llama ci.yml; aquí solo queda el escaneo semanal.
+# workflow_call es necesario: ci.yml llama a este workflow antes de publicar.
 on:
-  workflow_call:
-  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
   schedule:
     - cron: '0 3 * * 1' # Lunes a las 03:00 UTC
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
